@@ -52,8 +52,10 @@ COINCIDENTES = (
     "func_8003B5AC",
     "func_80020240",
     "func_800363D4",
+    "func_80026FEC",
 )
-NO_COINCIDENTES = ("func_80026FEC",)
+# Muestra de intentos bajo NON_MATCHING; vacia mientras todos los intentos del repositorio coincidan.
+NO_COINCIDENTES: tuple[str, ...] = ()
 INICIO_JUEGO = 0x80014AC4
 FIN_JUEGO = 0x80045DA0
 
@@ -303,12 +305,22 @@ def test_ciclo_real_con_funciones_en_c_reproduce_el_ejecutable_y_discrimina(
     ):
         assert cli.main(["diff", funcion], variables, raiz) == 0
         assert "puntuacion 0" in capsys.readouterr().out
+    # Ninguna funcion del repositorio queda por afinar, asi que el error se introduce en la copia: un
+    # desplazamiento equivocado en una sentencia. La cifra no es estable; lo estable es que sea distinta
+    # de cero y que el comando discrimine.
+    fuente = raiz / "src" / "logica_de_niveles_3.c"
+    original = fuente.read_bytes()
+    correcta = b"GEO_DISTANCIA_APROX_A(&t->p30, t, 0x114);"
+    erronea = correcta.replace(b"0x114", b"0x118")
+    assert original.count(correcta) == 1
+    fuente.write_bytes(original.replace(correcta, erronea))
     assert cli.main(["diff", "func_80026FEC"], variables, raiz) == 1
-    # La puntuacion de una funcion pendiente baja con cada mejora de su traduccion, asi que la
-    # cifra no es estable; lo estable es que sea distinta de cero y que el comando discrimine.
     ultima_linea = capsys.readouterr().out.rstrip("\n").splitlines()[-1]
     patron = r"func_80026FEC \(src/logica_de_niveles_3\.c\): puntuacion [1-9][0-9]*"
     assert re.fullmatch(patron, ultima_linea)
+    fuente.write_bytes(original)
+    assert cli.main(["diff", "func_80026FEC"], variables, raiz) == 0
+    capsys.readouterr()
     # Una funcion que siga en ensamblador, la que sea: activar funciones no debe romper esta prueba.
     pendiente = next(
         n

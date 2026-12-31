@@ -164,6 +164,6 @@ def test_el_repositorio_tiene_una_linea_pendiente_por_cada_bloque_non_matching()
         for motivo in fuentes_c.motivos_no_coincidentes(texto).values()
         if motivo.startswith("Pendiente: puntuacion")
     )
-    assert bloques > 0
+    assert textos
     assert bloques == pendientes
     fuentes_c.verificar_pendientes(textos)

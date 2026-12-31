@@ -155,7 +155,7 @@ void DibujarSombras(Objeto** visibles);
 /* Rutina del overlay que dibuja un modelo: recibe un Ayuda (escena) o un ModeloDibujo (menus). */
 s32 func_80010258(void* modelo, s32 cursor, void* estado, void* vista);
 
-/* Rutina en ensamblador que proyecta los vertices de un Ayuda o de un ModeloDibujo. */
+/* Proyecta los vertices de un Ayuda o de un ModeloDibujo. */
 s32 func_8003BDD0(void* modelo);
 extern s32 ComponerMatrizMundo(GsCOORDINATE2* c, MATRIX* m, void* aux);
 

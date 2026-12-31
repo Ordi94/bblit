@@ -703,8 +703,128 @@ void func_8003B5AC(Objeto* lista)
     }
 }
 
-/* Rutina escrita a mano en el original: sin prologo de pila, registros temporales fijos y mtc2 desde s0-s5 con la lectura de los vertices siguientes adelantada. */
-INCLUDE_ASM("asm/nonmatchings/menus_e_interfaz", func_8003BDD0);
+/*
+ * Escritura y lectura de un registro de datos del GTE. El original usa mtc2 / mfc2 sueltos, sin nop, porque
+ * intercala otras instrucciones; rtpt va tambien sin los dos nop de gte_rtpt().
+ */
+#define GTE_ESCRIBIR(reg, valor) __asm__ volatile ("mtc2 %0, $" #reg : : "r"(valor))
+#define GTE_LEER(reg, destino) __asm__ volatile ("mfc2 %0, $" #reg : "=r"(destino))
+/* Lectura con el destino declarado como operando de entrada: ver la cabecera de func_8003BDD0. */
+#define GTE_LEER_Z(reg, destino) __asm__ volatile ("mfc2 %0, $" #reg : : "r"(destino))
+
+/* Divide entre dos las dos medias palabras de a a la vez: quita el bit bajo de cada una y repone el signo de la baja. */
+#define MITAD_XY(a) \
+    signo = (a) & 0x8000; \
+    (a) &= mascara; \
+    (a) >>= 1; \
+    (a) |= signo;
+
+/* Guarda un vertice proyectado en su entrada; con el bit 0x8000 del indice guarda la media con lo que ya habia. */
+#define GUARDAR_PUNTO(indice, xy, z_) \
+    if ((indice) & 0x8000) { \
+        punto = &D_8006B668[(indice) & 0x7FFF]; \
+        MITAD_XY(xy) \
+        previo = *(s32*)punto; \
+        MITAD_XY(previo) \
+        (xy) += previo; \
+        previo = *(s16*)&punto->z >> 1; \
+        (z_) >>= 1; \
+        (z_) += previo; \
+    } else { \
+        punto = &D_8006B668[indice]; \
+    } \
+    *(s32*)punto = (xy); \
+    *(s16*)&punto->z = (z_);
+
+/* Carga los tres vertices siguientes (xy y z con el indice en la mitad alta). */
+#define CARGAR_TRES_VERTICES() \
+    xy_a = vertices[0]; \
+    z_a = vertices[1]; \
+    xy_b = vertices[2]; \
+    z_b = vertices[3]; \
+    xy_c = vertices[4]; \
+    z_c = vertices[5];
+
+/*
+ * Proyecta los vertices de un modelo de tres en tres (RTPT) y guarda pantalla y profundidad en D_8006B668, en la
+ * entrada que indica la mitad alta de la segunda palabra de cada vertice. Devuelve 0 si el modelo no tiene vertices.
+ * Los tres vertices siguientes se cargan mientras el GTE calcula (0x8003BE60 a 0x8003BE74), asi que la ultima vuelta
+ * lee hasta tres vertices mas alla del final, como el original.
+ *
+ * Es C compilado, no una rutina manuscrita: el marco de hoja con s0-s5, los huecos de retardo rellenos y la base
+ * secundaria del recorrido (t1 = vertices + 0x14) son los de cc1. Solo son ensamblador las instrucciones del GTE.
+ *
+ * `mascara` es una local: con el literal en cada uso la constante se carga detras de la direccion de D_8006B668 y el
+ * original la carga delante (0x8003BE00). La Z se lee con GTE_LEER_Z, que declara el destino como entrada aunque la
+ * instruccion lo escribe: asi las tres Z quedan vivas durante todo el bucle, su prioridad en el reparto global baja
+ * y toman t4 a t6, detras de t0 a t3, como el original. Declaradas como salida toman a3, t2 y t3 y la cifra es 340;
+ * como entrada y salida a la vez, 135. No cambia el resultado: cada Z se escribe con mfc2 antes de usarse en la misma
+ * vuelta y ningun valor anterior se aprovecha. La forma exacta de la macro original se desconoce.
+ */
+s32 func_8003BDD0(void* modelo)
+{
+    DatosVertices* datos;
+    u32* vertices;
+    EntradaPunto* punto;
+    s32 cuenta;
+    s32 mascara;
+    s32 signo;
+    s32 previo;
+    s32 xy_a;
+    s32 z_a;
+    s32 xy_b;
+    s32 z_b;
+    s32 xy_c;
+    s32 z_c;
+    s16 indice_a;
+    s16 indice_b;
+    s16 indice_c;
+    s32 pant_a;
+    s32 pant_b;
+    s32 pant_c;
+    s32 prof_a;
+    s32 prof_b;
+    s32 prof_c;
+
+    datos = ((ModeloDibujo*)modelo)->vertices;
+    cuenta = datos->cuenta;
+    if (cuenta != 0) {
+        mascara = 0xFFFEFFFE;
+        vertices = datos->vertices;
+        CARGAR_TRES_VERTICES()
+        do {
+            GTE_ESCRIBIR(0, xy_a);
+            GTE_ESCRIBIR(1, z_a);
+            GTE_ESCRIBIR(2, xy_b);
+            GTE_ESCRIBIR(3, z_b);
+            GTE_ESCRIBIR(4, xy_c);
+            GTE_ESCRIBIR(5, z_c);
+            indice_a = z_a >> 16;
+            indice_b = z_b >> 16;
+            indice_c = z_c >> 16;
+            __asm__ volatile ("rtpt");
+            vertices += 6;
+            CARGAR_TRES_VERTICES()
+            GTE_LEER(12, pant_a);
+            GTE_LEER_Z(17, prof_a);
+            GTE_LEER(13, pant_b);
+            GTE_LEER_Z(18, prof_b);
+            GTE_LEER(14, pant_c);
+            GTE_LEER_Z(19, prof_c);
+            GUARDAR_PUNTO(indice_a, pant_a, prof_a)
+            if (--cuenta == 0) {
+                break;
+            }
+            GUARDAR_PUNTO(indice_b, pant_b, prof_b)
+            if (--cuenta == 0) {
+                break;
+            }
+            GUARDAR_PUNTO(indice_c, pant_c, prof_c)
+        } while (--cuenta > 0);
+        return 1;
+    }
+    return 0;
+}
 
 void func_8003C014(Objeto* entidad, ModeloDibujo* lista, EstadoDibujo* estado, VistaDibujo* vista)
 {
