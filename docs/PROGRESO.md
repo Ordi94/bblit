@@ -9,12 +9,12 @@ construcción normal) y de la tabla de símbolos.
 | Zona | Funciones | Bytes | En C (funciones) | En C (bytes) |
 |---|---:|---:|---:|---:|
 | Arranque | 2 | 180 | 0 | 0 |
-| Código del juego | 450 | 201416 | 429 | 172780 |
+| Código del juego | 450 | 201416 | 434 | 198348 |
 | Librerías Sony | 650 | 97488 | 0 | 0 |
 
-Bytes de código del juego descompilados: 172780 de 201416 (85.78 %).
-Funciones marcadas `NON_MATCHING`: 4.
-Coherencia con el ensamblador: correcta (673 `glabel` en `asm/` + 429 en C = 1102; la tabla declara 1102).
+Bytes de código del juego descompilados: 198348 de 201416 (98.48 %).
+Funciones marcadas `NON_MATCHING`: 0.
+Coherencia con el ensamblador: correcta (668 `glabel` en `asm/` + 434 en C = 1102; la tabla declara 1102).
 
 ## Por subsistema
 
@@ -26,15 +26,15 @@ Coherencia con el ensamblador: correcta (673 `glabel` en `asm/` + 429 en C = 110
 | cargador_de_niveles_y_cd | 2 | 9 | 0 | 2 | 13592 | 14264 |
 | colision_y_terreno | 1 | 4 | 0 | 0 | 12480 | 12480 |
 | entrada_de_mando | 1 | 6 | 0 | 0 | 2784 | 2784 |
-| gestion_y_dibujo_de_objetos | 4 | 32 | 2 | 8 | 12652 | 18624 |
+| gestion_y_dibujo_de_objetos | 4 | 34 | 0 | 8 | 16596 | 18624 |
 | graficos_y_gte | 3 | 19 | 0 | 0 | 11812 | 11812 |
 | inicializacion_de_motor | 1 | 12 | 0 | 4 | 5020 | 5276 |
 | interprete_de_eventos | 1 | 195 | 0 | 2 | 11788 | 11900 |
-| logica_de_niveles | 3 | 20 | 1 | 0 | 41556 | 60648 |
+| logica_de_niveles | 3 | 21 | 0 | 0 | 60648 | 60648 |
 | manejadores_por_tabla | 1 | 12 | 0 | 0 | 384 | 384 |
-| menus_e_interfaz | 1 | 26 | 0 | 1 | 13064 | 13644 |
+| menus_e_interfaz | 1 | 27 | 0 | 0 | 13644 | 13644 |
 | movimiento_y_objetos_de_escena | 3 | 27 | 0 | 0 | 18284 | 18284 |
-| tarjeta_de_memoria | 1 | 9 | 1 | 0 | 3164 | 5116 |
+| tarjeta_de_memoria | 1 | 10 | 0 | 0 | 5116 | 5116 |
 
 ## Por archivo
 
@@ -48,7 +48,7 @@ Coherencia con el ensamblador: correcta (673 `glabel` en `asm/` + 429 en C = 110
 | `src/colision_y_terreno.c` | 4 | 0 | 0 | 12480 | 12480 |
 | `src/entrada_de_mando.c` | 6 | 0 | 0 | 2784 | 2784 |
 | `src/gestion_y_dibujo_de_objetos.c` | 15 | 0 | 0 | 3812 | 3812 |
-| `src/gestion_y_dibujo_de_objetos_2.c` | 10 | 2 | 8 | 4632 | 10604 |
+| `src/gestion_y_dibujo_de_objetos_2.c` | 12 | 0 | 8 | 8576 | 10604 |
 | `src/gestion_y_dibujo_de_objetos_3.c` | 1 | 0 | 0 | 564 | 564 |
 | `src/gestion_y_dibujo_de_objetos_4.c` | 6 | 0 | 0 | 3644 | 3644 |
 | `src/graficos_y_gte.c` | 9 | 0 | 0 | 10072 | 10072 |
@@ -58,20 +58,17 @@ Coherencia con el ensamblador: correcta (673 `glabel` en `asm/` + 429 en C = 110
 | `src/interprete_de_eventos.c` | 195 | 0 | 2 | 11788 | 11900 |
 | `src/logica_de_niveles.c` | 1 | 0 | 0 | 19880 | 19880 |
 | `src/logica_de_niveles_2.c` | 3 | 0 | 0 | 2016 | 2016 |
-| `src/logica_de_niveles_3.c` | 16 | 1 | 0 | 19660 | 38752 |
+| `src/logica_de_niveles_3.c` | 17 | 0 | 0 | 38752 | 38752 |
 | `src/manejadores_por_tabla.c` | 12 | 0 | 0 | 384 | 384 |
-| `src/menus_e_interfaz.c` | 26 | 0 | 1 | 13064 | 13644 |
+| `src/menus_e_interfaz.c` | 27 | 0 | 0 | 13644 | 13644 |
 | `src/movimiento_y_objetos_de_escena.c` | 4 | 0 | 0 | 2116 | 2116 |
 | `src/movimiento_y_objetos_de_escena_2.c` | 15 | 0 | 0 | 6336 | 6336 |
 | `src/movimiento_y_objetos_de_escena_3.c` | 8 | 0 | 0 | 9832 | 9832 |
-| `src/tarjeta_de_memoria.c` | 9 | 1 | 0 | 3164 | 5116 |
+| `src/tarjeta_de_memoria.c` | 10 | 0 | 0 | 5116 | 5116 |
 
 ## Funciones `NON_MATCHING`
 
-- `SondearTarjeta`: Pendiente: puntuacion 525 con la configuracion versionada (g = 8 del archivo; ejes 76 de operando, 0 reordenadas, 188 insertadas o borradas). Flujo, orden de instrucciones y distribucion de bloques iguales al original; quedan el reparto de registros del recorrido del directorio y el orden de los dos operandos en las sumas de direccion del recorrido. Causa del residuo: el original recorre el bucle del directorio con el optimizador de bucles (base y base mas 0x24 izadas, desplazamiento de la ranura reducido a un registro que avanza 0x28 tras el contador, una copia suya en el preludio de cada buc
-- `func_80026FEC`: Pendiente: puntuacion 590 con la configuracion versionada (g = 8 del archivo; ejes 496 de operando, 6 reordenadas, 156 insertadas o borradas). Los registros guardados coinciden con el original. Aparte de las diferencias de operando de forma simbolica (`%gp_rel(D_...)`, `%lo(D_1F800030)`, `%hi(D_80010012)` y `%lo(D_8006AA70+0x1)` en los dos almacenes que el ensamblador del original nombra D_8006AA71, 0x80027134 y 0x8002A82C: mismo codigo maquina), el residuo son dos causas. (1) La constante 0x1000 de los tres bloques de escala sale en t4 y el original la tiene en t7, y en el almacen posterior d
-- `func_80037FE8`: Pendiente: puntuacion 100 con la configuracion versionada (g = 8 del archivo; ejes 16 de operando, 0 reordenadas, 38 insertadas o borradas). Todos los grupos coinciden en instrucciones y en registros. Queda una sola instruccion distinta, la suma del indice con el puntero de estado del grupo 0xB8 (0x800383EC): el original la emite con el indice primero (`addu v0,v0,s4`) y el C con el puntero primero (`addu v0,s4,v0`); el resto son las marcas de operando por nombre de simbolo (el original lleva D_8001013C y D_80010047 donde el C genera 0x13c(v0) y 0x47(v0), y los desplazamientos D_800100F6 a D_8
-- `func_80039094`: Pendiente: puntuacion 260 con la configuracion versionada (g = 8 del archivo; ejes 75 de operando, 0 reordenadas, 104 insertadas o borradas). Todas las instrucciones coinciden en numero; quedan las marcas de operando por nombre de simbolo y una sola linea de registro, la comparacion `<` de la barra 0 antes de la llamada (0x80039144): el original compara el byte leido, que sigue en v1 (`sltu v0,v1,v0`), y el C compara la copia ancha que esta en a0 (`sltu v0,a0,v0`). En el volcado `.cse` la copia ancha es una copia de registro de la extension de la primera carga (insn 44, pseudo 80 a partir del 
+Ninguna.
 
 ## Rutinas manuscritas (siguen en ensamblador por diseño)
 
@@ -84,7 +81,6 @@ Coherencia con el ensamblador: correcta (673 `glabel` en `asm/` + 429 en C = 110
 - `func_80037B08` (248 bytes)
 - `func_80037C00` (248 bytes)
 - `func_80037CF8` (68 bytes)
-- `func_8003BDD0` (580 bytes)
 - `func_80044664` (496 bytes)
 - `func_80044854` (176 bytes)
 - `func_80044904` (60 bytes)

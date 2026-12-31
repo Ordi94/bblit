@@ -241,12 +241,24 @@ la variante.
 
 ## 10. Qué necesita la descompilación del overlay
 
-- Casi todo el código es ensamblador escrito a mano con GTE, saltos por tabla y código
-  automodificable (`0x8001020C`). Un compilador de C no reproducirá ese código byte a byte; lo
-  realista es conservarlo como ensamblador en el repositorio (las tres variantes ya se
-  reconstruyen desde `asm/overlay/`) y documentar sus funciones, no reescribirlas en C. Solo tres
-  funciones tienen prólogo de pila (`0x80010258`, `0x80010BA4` y `0x800129B4`); son las únicas con
-  forma de código de compilador, y las tres son grandes y usan GTE.
+- El código es ensamblador escrito a mano con GTE, saltos por tabla y código automodificable
+  (`0x8001020C`). Un compilador de C no lo reproducirá byte a byte; lo realista es conservarlo como
+  ensamblador (las tres variantes ya se reconstruyen desde `asm/overlay/`) y documentar sus
+  funciones, no reescribirlas en C. La comprobación, función por función, es esta:
+  - 27 de las 36 piezas leen como entrada registros que la convención de llamada no usa para
+    argumentos (`$t0`..`$t6`, `$s2`..`$s7`, `$fp`, `$v0`, `$v1`). `0x80011394` y `0x8001142C` guardan
+    `$ra` en `$v1`, y otras cinco lo escriben en `-4($sp)` sin reservar marco de pila.
+  - `0x80010258` y `0x80010BA4` tienen prólogo de pila, pero no son de compilador: despachan con
+    `jr` a código situado dentro de otras funciones y comparten el epílogo de `0x80012A44`, que cae
+    dentro de `0x800129B4`. Usan además `$at` como registro ordinario.
+  - `0x80012558`..`0x80012600` sí respeta la convención de llamada y tiene forma de C, pero pone la
+    constante 1 con `ori $v0,$zero,1`. En las funciones del ejecutable que ya coinciden en C esa forma
+    solo aparece dentro de una macro en ensamblador de `include/geometria.h` (13 veces, siempre
+    `0x1000`): el compilador emite `addiu`. Se compilaron 2304 redacciones con 16 combinaciones de
+    compilador (Psy-Q 4.4 y 4.1) y opciones: ninguna coincide, ni siquiera ignorando los registros.
+  - `0x8001020C`, `0x80012AB0` y `0x80012AE4` son hojas con argumentos normales, pero usan `$t0`..`$t5`
+    con `$v0`, `$v1`, `$a2` o `$a3` libres; las redacciones en C probadas con ambos compiladores ocupan
+    primero esos registros y ordenan las cargas de otro modo.
 - Nombrar las funciones requiere entender el contrato de la tabla `0x8006B2F8` (sección 5): cada
   campo es un puntero a datos del ejecutable cuyo nombre y tipo hay que fijar en
   `config/symbols.txt`.

@@ -421,21 +421,14 @@ void func_80037FB8(NodoLista* n)
     }
 }
 
-#ifdef NON_MATCHING
 /*
- * Pendiente: puntuacion 100 con la configuracion versionada (g = 8 del archivo; ejes 16 de
- * operando, 0 reordenadas, 38 insertadas o borradas). Todos los grupos coinciden en instrucciones y en
- * registros. Queda una sola instruccion distinta, la suma del indice con el puntero de estado del grupo
- * 0xB8 (0x800383EC): el original la emite con el indice primero (`addu v0,v0,s4`) y el C con el puntero
- * primero (`addu v0,s4,v0`); el resto son las marcas de operando por nombre de simbolo (el original lleva
- * D_8001013C y D_80010047 donde el C genera 0x13c(v0) y 0x47(v0), y los desplazamientos D_800100F6 a
- * D_800100FA sobre la base del puntero de estado). En los grupos 0xB6 y 0xBA, donde `e` se asigna en el
- * mismo tramo que la suma, el volcado `.rtl` trae la suma con el puntero primero y el `.cse` ya con el
- * indice primero: la primera pasada de subexpresiones comunes pasa al segundo lugar el operando cuyo valor
- * constante conoce. En el grupo 0xB8 el puntero llega asignado desde los dos caminos anteriores, esa pasada
- * no conoce su valor y la suma queda con el puntero primero en `.rtl` y en `.cse`. El original tiene, por
- * tanto, un puntero del grupo 0xB8 cuya constante conoce esa pasada y que el planificador no da por
- * constante; la forma del fuente que reune las dos cosas se desconoce.
+ * Coincide byte a byte (asm-differ puntua 90 solo por la forma de las referencias: el original lleva
+ * D_8001013C, D_80010047 y D_800100F6 a D_800100FA donde el C genera el desplazamiento numerico).
+ *
+ * Lectura indirecta del grupo 0xB8 (0x800383EC): se escribe `*(e_b8->r + e_b8->r[0xB8])` y no
+ * `e_b8->r[e_b8->r[0xB8]]`. Con el indice de arreglo la suma sale con el puntero primero
+ * (`addu v0,s4,v0`); con la suma de punteros explicita sale con el indice primero (`addu v0,v0,s4`), como
+ * el original. En el grupo 0xB6 las dos formas dan los mismos bytes.
  *
  * Sentencia replicada del puntero de estado del grupo 0xB8: `e_b8 = ESTADO_PRINCIPAL;` se escribe al final
  * del camino del grupo 0xB6 y en la rama contraria, los dos caminos que llegan a la prueba de D_800100F9, y
@@ -562,7 +555,7 @@ void func_80037FE8(void* lista)
     }
 
     if (D_800100F9 != 0) {
-        bcd = ((DigitosSinConversion)func_80037D3C)(e_b8->r[e_b8->r[0xB8]]);
+        bcd = ((DigitosSinConversion)func_80037D3C)(*(e_b8->r + e_b8->r[0xB8]));
         ids[0] = D_8005E830[7];
         i = 0;
         ids[1] = D_8005E81C[(bcd & 0xF0) >> 4];
@@ -603,9 +596,6 @@ void func_80037FE8(void* lista)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/gestion_y_dibujo_de_objetos_2", func_80037FE8);
-#endif
 
 /*
  * Actualiza el grupo de tres objetos 'idx'..'idx + 2' de la tabla D_8006AB70 segun el nivel
@@ -930,36 +920,19 @@ void func_80038E84(s32 idx, s32 paso)
     }
 }
 
-#ifdef NON_MATCHING
 /*
- * Pendiente: puntuacion 260 con la configuracion versionada (g = 8 del archivo; ejes 75 de
- * operando, 0 reordenadas, 104 insertadas o borradas). Todas las instrucciones coinciden en numero;
- * quedan las marcas de operando por nombre de simbolo y una sola linea de registro, la comparacion
- * `<` de la barra 0 antes de la llamada (0x80039144): el original compara el byte leido, que sigue en
- * v1 (`sltu v0,v1,v0`), y el C compara la copia ancha que esta en a0 (`sltu v0,a0,v0`). En el volcado
- * `.cse` la copia ancha es una copia de registro de la extension de la primera carga (insn 44, pseudo 80
- * a partir del 111): los dos pseudos quedan en la misma clase de equivalencia y esa pasada escribe con el
- * 80 todos los usos posteriores de la clase, tambien el `<` escrito sobre `leido` (insn 102). El original
- * usa a0 en las dos igualdades (0x80039104 y 0x8003912C) y v1 en el `<`: su copia y la extension de la
- * primera carga no estaban en la misma clase en esa pasada, y aun asi la copia sale como `move a0,v1`
- * (0x800390F4). Se supone, sin verificar, que la copia era el resultado de una simplificacion posterior
- * (la extension de un recorte a un byte de ese mismo valor ancho, que el combinador reduce a una copia de
- * registro cuando las dos instrucciones estan en el mismo bloque). La forma del fuente que la producia se
- * desconoce.
- *
- * Valor mostrado de la barra 0: el original tiene dos registros con el mismo valor, el byte leido en v1
- * y una copia en a0 (`move a0,v1`, 0x800390F4) que usan las comparaciones, mientras la suma y la resta
- * de despues de la llamada parten del byte (0x80039180 a 0x800391B0, `andi a0,v1,0xff`). El C lo
- * escribe con `leido` (`u8`, el byte de D_80069525 o de D_80069574) y `mostrado` (`u32`, su valor
- * para comparar). La copia anterior a la llamada solo sobrevive si `mostrado` se vuelve a usar fuera
- * de ese bloque: sin la copia de despues de la llamada la cifra es 500. La barra 3 emite tras la llamada el mismo
- * par (`lbu v1` en 0x800392AC y `andi a0,v1,0xff` en 0x800392B4) y el C la escribe solo con `leido`: la copia de
- * despues de la llamada en la barra 0 no hace falta para emitir su `andi` (0x80039190), sino para que sobreviva la
- * copia anterior. La igualdad con la vida se
- * escribe entre los dos bytes (`leido == e->r[0x03]`), que conserva el `andi` de la vida
- * (0x80039128); sobre `mostrado` la cifra es 375. La rama que inicia la barra (valor mostrado 0xFF)
- * copia la vida al valor mostrado y toma de el `nuevo`, sin pasar por `valor`: con `valor` esa local
- * se reparte en v1 en toda la funcion y la cifra es 360.
+ * Valor mostrado de la barra 0: el original tiene dos registros con el mismo valor, el byte leido en v1 y una copia en a0
+ * (`move a0,v1`, 0x800390F4). Las dos igualdades usan a0 (0x80039104 y 0x8003912C) y el `<`, v1 (`sltu v0,v1,v0`, 0x80039144).
+ * El C lo escribe con `leido` (`u8`) y `mostrado` (`u16`), que se asigna a traves de `ancho` (`s32`). Volcado `-ds` (.cse): el
+ * paso de 32 a 16 bits deja `mostrado` como la parte baja del pseudo de la extension, en otra clase de equivalencia que `leido`, y
+ * la pasada no escribe el `<` con `mostrado`; el combinador (`-dc`) quita las mascaras y la copia queda en un `move`. Con `mostrado`
+ * de 32 bits los dos quedan en la misma clase, la copia desaparece y la cifra es 500; con `u16` asignado sin `ancho` es 640.
+ * La forma exacta del fuente original que dejaba ese paso por 32 bits se desconoce.
+ * `modo = 1` va dentro de la rama que inicia la barra, como en las barras 3 y 7: delante de la prueba la vida de `mostrado` es una
+ * instruccion mas larga (3 usos en 12, 1 * 3 / 12 = 0,25), queda por detras del puntero `e` (pseudo 96, 6 en 46, 2 * 6 / 46 = 0,26),
+ * los dos cambian de registro y la cifra es 300. Dentro de la rama son 3 en 11 y 6 en 44, las dos 0,273: el empate lo gana el
+ * pseudo de numero menor, `mostrado` (80), que toma a0. Es un reparto sin margen.
+ * Tras la llamada se vuelve a leer el byte (0x80039180 a 0x800391B0) y basta `leido`, como en la barra 3.
  * En esta funcion el byte de la vida se nombra siempre como miembro del banco (`r[0x03]`, direccion 0x80010043). En el
  * brillo el original lo carga dos veces (0x800391E0 y 0x800391F4, con `lui a0` en el hueco de retardo de
  * 0x800391F0). Leido por un simbolo escalar propio, las dos cargas son el mismo operando de memoria:
@@ -1003,13 +976,13 @@ void func_80038E84(s32 idx, s32 paso)
  * La envoltura do/while (0) del medidor del grupo 0xB y del contador de golpes no genera codigo:
  * pondera por un nivel mas las referencias que contiene, y el volcado de cc1 del estado final (.lreg
  * y .greg), con y sin la envoltura, lo muestra. Las prioridades son floor_log2(R) * R / L. `valor` (la
- * lectura de un byte de la barra, pseudo 84) pasa de 8 a 11 usos sobre 17 instrucciones de vida: de
- * 3 * 8 / 17 = 1,41 a 3 * 11 / 17 = 1,94. Su contendiente por el registro es el pseudo 182, el byte
+ * lectura de un byte de la barra, pseudo 85) pasa de 8 a 11 usos sobre 17 instrucciones de vida: de
+ * 3 * 8 / 17 = 1,41 a 3 * 11 / 17 = 1,94. Su contendiente por el registro es el pseudo 186, el byte
  * extendido de D_80069514 que se compara con `beq` en la barra 7, que pasa de 3 a 6
- * usos sobre 6 instrucciones: de 1 * 3 / 6 = 0,5 a 2 * 6 / 6 = 2,0. Con la envoltura el pseudo 182 va
+ * usos sobre 6 instrucciones: de 1 * 3 / 6 = 0,5 a 2 * 6 / 6 = 2,0. Con la envoltura el pseudo 186 va
  * delante (2,0 frente a 1,94) y toma v1, de modo que `valor` se asigna despues y toma a0, como en el
  * original (lbu a0 sobre D_80010040 mas el indice). Sin la envoltura `valor` va delante (1,41 frente a
- * 0,5), toma v1 y el pseudo 182 cae en a0: la cifra sube de 260 a 345. El margen de 0,06 entre ambos
+ * 0,5), toma v1 y el pseudo 186 cae en a0: la cifra es 340 en lugar de 0. El margen de 0,06 entre ambos
  * pseudos (2,0 frente a 1,94) es corto. El resto de pseudos de la region tambien cambia de orden en el
  * volcado; solo se comprobo en el ensamblador el registro de `valor`. La forma del fuente original que
  * producia este reparto se desconoce.
@@ -1023,7 +996,8 @@ void func_80038E84(s32 idx, s32 paso)
  */
 void func_80039094(void)
 {
-    u32 mostrado;
+    u16 mostrado;
+    s32 ancho;
     u8 leido;
     s32 nuevo;
     u8 vida;
@@ -1048,19 +1022,20 @@ void func_80039094(void)
      * cuatro temporizadores: asi el `lui` de la base queda separado de la carga. */
     if (e->nivel != 3 && D_80069662 == 0 && D_8006AA70[0xC] == 0) {
         if (e->r[0x03] != D_80069525) {
-            /* El original guarda el byte leido y una copia ancha en otro registro (ver la cabecera). */
+            /* El original guarda el byte leido y una copia en otro registro (ver la cabecera). */
             leido = D_80069525;
-            mostrado = leido;
+            ancho = leido;
+            mostrado = ancho;
             if (e->r[0x03] >= 0x64) {
                 e->r[0x03] = 0x63;
             }
-            modo = 1;
             if (mostrado == 0xFF) {
+                modo = 1;
                 D_80069525 = e->r[0x03];
                 nuevo = D_80069525;
             } else {
                 modo = 0;
-                if (leido == e->r[0x03]) {
+                if ((u8)mostrado == e->r[0x03]) {
                     nuevo = D_80069525;
                 } else if (leido < e->r[0x03]) {
                     nuevo = D_80069525 + 1;
@@ -1070,14 +1045,13 @@ void func_80039094(void)
             }
             if (func_80038C2C(0, nuevo, modo) != 0) {
                 leido = D_80069525;
-                mostrado = leido;
                 vida = ESTADO_PRINCIPAL->r[0x03];
-                if (mostrado < vida) {
+                if (leido < vida) {
                     D_80069525 = leido + 1;
                     if ((u8)(leido + 1) >= 0x64) {
                         D_80069525 = 0x63;
                     }
-                } else if (vida < mostrado) {
+                } else if (vida < leido) {
                     D_80069525 = leido - 1;
                 }
             }
@@ -1123,7 +1097,7 @@ void func_80039094(void)
                     modo = 1;
                     nuevo = valor;
                     /* La actualizacion del valor mostrado va despues de preparar nuevo: con ella en primer
-                     * lugar la puntuacion es 345 en vez de 260. */
+                     * lugar la puntuacion es 340 en vez de 0. */
                     D_80069514 = valor;
                 } else {
                     nuevo = D_80069514 + 1;
@@ -1289,6 +1263,3 @@ void func_80039094(void)
     }
     D_80069554 = 0;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/gestion_y_dibujo_de_objetos_2", func_80039094);
-#endif

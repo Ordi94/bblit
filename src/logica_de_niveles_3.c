@@ -396,22 +396,13 @@ fin:
  */
 #define GIRO_Y(p) (((ParametrosObjeto*)(p))->giro.u.y)
 
-#ifdef NON_MATCHING
 /*
- * Pendiente: puntuacion 590 con la configuracion versionada (g = 8 del archivo; ejes 496 de operando, 6 reordenadas,
- * 156 insertadas o borradas). Los registros guardados coinciden con el original. Aparte de las diferencias de
- * operando de forma simbolica (`%gp_rel(D_...)`, `%lo(D_1F800030)`, `%hi(D_80010012)` y `%lo(D_8006AA70+0x1)` en
- * los dos almacenes que el ensamblador del original nombra D_8006AA71, 0x80027134 y 0x8002A82C: mismo codigo
- * maquina), el residuo son dos causas.
- * (1) La constante 0x1000 de los tres bloques de escala sale en t4 y el original la tiene en t7, y en el almacen
- * posterior de las tres escalas el original la reutiliza (`move v0,t7`) y aqui se recarga. El cuerpo de la macro
- * GEO_RELLENAR_1000 (include/geometria.h) escribe `$12` (t4) por nombre y lo declara destruido, de modo que el
- * asignador nunca elige ese registro; la lista es correcta. En el original la carga de la constante va detras del
- * `move t0` de la direccion y en un registro que cambia de una funcion a otra (t7 aqui, t4 en LogicaZonaEventos):
- * se supone, sin verificar, que es la recarga de un operando de registro de una macro de dos sentencias.
- * (2) El operando de la macro de distancia (a2 en lugar de a1, 0x80028CCC). El cuerpo de la macro escribe `$5` para
- * la direccion del resultado y lo declara destruido, asi que el operando no puede tomarlo; el original calcula en a1
- * la direccion del vector (0x80028CCC) y la del resultado (0x80028D4C), cada una justo antes de su `move a0,a1`.
+ * Las macros GEO_RELLENAR_1000 y GEO_DISTANCIA_APROX_A (include/geometria.h) dejan que el compilador elija el registro
+ * de la constante 0x1000 (t7, reutilizado en 0x8002B26C con `move v0,t7`) y el de la direccion del resultado de la
+ * distancia (a1, 0x80028D4C); las cifras con los registros escritos por nombre estan en la cabecera de cada macro.
+ *
+ * Las cifras de esta cabecera son las de `diff` con cada cambio aislado: incluyen 320 puntos de operandos en forma
+ * simbolica que solo se cuentan cuando los bytes difieren. La forma versionada coincide (0).
  *
  * Razones de la escritura. Los temporales de 32 bits compartidos entre bloques son pseudos globales que el reparto
  * global asigna a a0 y a1, mientras que el original deja en v0 y v1 los valores de un solo bloque: medido en el
@@ -442,7 +433,7 @@ fin:
  * registro a0 esta libre mientras vive el puntero del portador, que lo recibe, como en 0x8002A658 a 0x8002A668.
  * Con `o->coord.param` escrito primero, en ese turno esta disponible tambien el `addiu` de la direccion de los
  * parametros, que se elige antes, el `addiu a0` sube junto a la primera lectura del portador, el puntero cae en a1
- * y la puntuacion es 660.
+ * y la puntuacion es 390.
  */
 /*
  * Las dos sentencias replicadas `D_800693B4 = t->w114;` son el cierre del bloque del contador de cuadros, escrito
@@ -456,7 +447,7 @@ fin:
  * conserva; el valor de la otra rama es el pseudo del contador (2788, tambien en a0), los dos almacenes finales son
  * identicos y el salto cruzado deja uno solo y borra la etiqueta (cinco referencias a D_800693B4 antes del pase y
  * cuatro despues). Con una sola copia tras la union la carga queda en la union, en v0 y con su `nop`, y la
- * puntuacion es 900 (590 con la sentencia en cada rama). La forma del fuente original que producia este reparto se
+ * puntuacion es 630 (0 con la sentencia en cada rama). La forma del fuente original que producia este reparto se
  * desconoce.
  *
  * Las dos sentencias replicadas `func_8001CFCC(&o->coord);` son la llamada de cierre de la composicion con el portador,
@@ -467,7 +458,7 @@ fin:
  * referencias al simbolo antes del salto cruzado y 20 despues (las dos colas se fusionan y el ensamblador final tiene una
  * sola llamada, como el original); con una sola llamada tras la etiqueta de union la preparacion del argumento cae en el
  * bloque de union y el planificador la deja en el hueco de retardo de la llamada (en el original ese hueco es un
- * `nop`). Con las dos llamadas la cifra es 590; con una sola llamada tras la etiqueta sube a 880.
+ * `nop`). Con las dos llamadas la cifra es 0; con una sola llamada tras la etiqueta sube a 610.
  * La forma del fuente original que producia este reparto se desconoce.
  *
  * La tercera llamada `func_8001CFCC(&o->coord);` de la cadena, la de la rama que suelta al portador inactivo y que
@@ -488,7 +479,7 @@ fin:
  * `efectos_tras_disparadores`) no generan codigo propio: el salto cruzado deja una sola copia. Medido en el volcado
  * del optimizador de bucles (`-dL`): con la replica el bucle tiene 727 instrucciones y la constante 1 (vida 5,
  * ahorro 5; 29 * 5 * 5 = 725) no se iza; con una sola copia y un salto a ella tiene 706, la constante se iza a s4 y
- * la puntuacion es 1570. El margen es de dos instrucciones. La forma del fuente original que producia este reparto
+ * la puntuacion es 1300. El margen es de dos instrucciones. La forma del fuente original que producia este reparto
  * se desconoce.
  *
  * Las doce sentencias replicadas del paso de la secuencia (seis en cada uno de los dos caminos que avanzan el
@@ -503,13 +494,13 @@ fin:
  * reparto local ata el doble al indice (registro 2) y la suma al puntero (registro 3), y el salto cruzado
  * funde las dos colas desde la carga de la secuencia (el ensamblador tiene las mismas instrucciones que con una
  * sola copia). Con una sola copia tras la reunion el indice cruza de bloque en una variable, el reparto global
- * le da v1 y la secuencia y la suma quedan en v0: 635 con la misma expresion y 610 con el indice aplicado a un
- * puntero a +6 del nodo (590 con la cola en cada camino). La forma del fuente original que producia este
+ * le da v1 y la secuencia y la suma quedan en v0: 365 con la misma expresion y 340 con el indice aplicado a un
+ * puntero a +6 del nodo (0 con la cola en cada camino). La forma del fuente original que producia este
  * reparto se desconoce.
  *
  * La lectura `*(u16*)((u8*)t->sec + (o->w17C << 1) + 6)` equivale a indexar desde `desplazamiento` (+6 del
  * nodo), que el nodo no declara como arreglo: por el miembro, `(&t->sec->desplazamiento)[o->w17C]`, la
- * cifra es 610.
+ * cifra es 340.
  *
  * Manejador de un personaje animado de la escena (clase 14 de D_8005E35C): enemigo, jefe, ayudante,
  * vehiculo o animal que se controla. Cada cuadro elige la secuencia de animacion (la de golpe o
@@ -2392,9 +2383,6 @@ cierre_del_cuadro:
     o->flags18 &= ~0x6020;
 fin_de_funcion: ;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/logica_de_niveles_3", func_80026FEC);
-#endif
 
 /*
  * Manejador de la zona de eventos (clase 16). Se anuncia como objeto activo cercano en D_8006D9B8

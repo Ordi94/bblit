@@ -10,18 +10,18 @@ char D_8005E04C[] = "bu00:BASLUS-00838 BBLIT";
 /* Interior de D_8005E04C: nombre del archivo sin el prefijo "bu00:", tal como lo lista el directorio. */
 extern s8 D_8005E051[];
 
-/* Directorio de cada tarjeta: 15 entradas DIRENTRY de 0x28 bytes por ranura (0x258 bytes). */
-extern s8 D_800697B0[];
-
 /* Entrada de directorio de libmcrd (struct DIRENTRY del SDK, 0x28 bytes): nombre, atributos, tamano, enlace, cabeza y sistema. */
 typedef struct EntradaDirectorio {
-    char nombre[20];
+    s8 nombre[20];
     s32 attr;
     s32 tam;
     s32 sig;
     s32 cabeza;
-    s32 sistema;
+    s8 sistema[4];
 } EntradaDirectorio;
+
+/* Directorio de cada tarjeta: 15 entradas por ranura (0x258 bytes). */
+extern EntradaDirectorio D_800697B0[2][15];
 
 /* Llamadas de la BIOS y de libapi. */
 extern s32 VSync(s32 modo);
@@ -105,7 +105,7 @@ s32 func_80014AC4(s16 ranura)
     for (i = 0; i < D_80069358[ranura]; i++) {
         /* Primero el nombre buscado y se compara en el orden q, p, como el original. */
         q = D_8005E051;
-        p = &D_800697B0[ranura * 0x258] + i * 0x28;
+        p = (s8*)D_800697B0 + ranura * 0x258 + i * 0x28;
         for (j = 0; j < 0x12; j++) {
             if (*q++ != *p++) {
                 break;
@@ -440,67 +440,7 @@ s32 func_800151FC(void)
     return i != 5;
 }
 
-#ifdef NON_MATCHING
 /*
- * Pendiente: puntuacion 525 con la configuracion versionada (g = 8 del archivo; ejes 76 de operando, 0 reordenadas,
- * 188 insertadas o borradas). Flujo, orden de instrucciones y distribucion de bloques iguales al original;
- * quedan el reparto de registros del recorrido del directorio y el orden de los dos operandos en las sumas de
- * direccion del recorrido.
- * Causa del residuo: el original recorre el bucle del directorio con el optimizador de bucles (base y base mas 0x24
- * izadas, desplazamiento de la ranura reducido a un registro que avanza 0x28 tras el contador, una copia suya en el
- * preludio de cada bucle interior y las sumas con la suma delante de la base: 0x80015CAC a 0x80015CB8, 0x80015CE0,
- * 0x80015D14 y 0x80015D7C) y a la vez conserva en el cuerpo las tres cadenas del desplazamiento; se supone, sin
- * verificar en la funcion, que para ello `grupo` contaba como asignado dentro del bucle. No se conoce la forma del
- * fuente que lo producia sin dejar instruccion y el bucle se escribe con etiqueta: sus referencias pesan un nivel
- * menos y el asignador ordena las copias de la fila delante de la fila y la base delante de `grupo` (cifras mas
- * abajo).
- * Envoltura del caso 4 del resultado del sondeo: la `do { } while (0)` sobre `D_8006AA70[0x1B] = 5` no genera
- * codigo (el ensamblador de `cc1` solo cambia en cinco lineas, de v0 por v1). Volcado `-dl`, bloque de ese caso:
- * sin ella la parte alta de la direccion (pseudo 464, 2 referencias) y la direccion (463, 3) se unen en una
- * cantidad de 5 referencias con 4 instrucciones entre su nacimiento y su muerte (2 * 5 / 4 = 2,5) y la
- * constante 5 (465, 2 referencias, 1 instruccion) vale 1 * 2 / 1 = 2, de modo que la direccion se reparte
- * primero y toma v0. Con la envoltura las cuatro instrucciones quedan dentro de las notas de bucle y las
- * referencias pasan a 4 y 5 (cantidad 3 * 9 / 4 = 6,75) y 4 (constante 2 * 4 / 1 = 8): la constante toma v0 y la
- * direccion v1, como el original (`lui v1` en 0x80015B98 y 0x80015E64 a 0x80015E70). Sin ella la puntuacion es 560.
- * La forma del fuente original que producia este reparto se desconoce.
- * Orden de las sumas: en la busqueda y en el relleno el original suma `(j + fila)` o la fila con el desplazamiento
- * detras (0x80015CCC, 0x80015CEC y 0x80015D24) y aqui el desplazamiento va delante; el volcado `-dr` muestra que con
- * `grupo * 120` la suma sale con el producto como primer operando, `(plus 380 381)`. En las sumas de la base
- * (0x80015CD0, 0x80015CF0, 0x80015D28, 0x80015D50 y 0x80015D54) el original pone la suma delante de la base.
- * Recorrido del directorio: el original recalcula en cada uso el desplazamiento de la ranura (tres cadenas
- * `sll 4 ; subu ; sll 3` en 0x80015CC0, 0x80015D10 y 0x80015D40) y tiene como registros propios la base del directorio (t1)
- * y la base mas 0x24 (t2). El bucle exterior se escribe con etiqueta y salto hacia atras (`siguiente_entrada`): el optimizador
- * de bucles (`-dL`) no lo recorre, de modo que las tres cadenas del desplazamiento quedan en el cuerpo y no se izan como
- * invariantes (solo se recorren los bucles interiores, el de relleno y el de bloques); con `do`/`while` dentro de la
- * guardia la puntuacion es 2180. La fila es una variable de bucle propia
- * (`fila += 0x28; i++;`) y el contador es el mismo `i` de los bucles anteriores (el original usa a1 como contador de los tres
- * bucles y tambien lo toma aqui); las dos bases viven en locales (`directorio`, `sistema`) y las inicializaciones del
- * bucle van dentro de la guardia (`i < D_80069358[0]`), la de `fila` tras la de las bases, como el preludio del original
- * (0x80015CA4 a 0x80015CB8). El relleno de 0x96 palabras avanza un puntero (`*palabras++ = 0;`): la base se carga antes de
- * `move a1,zero`, como en el original (0x80015BAC a 0x80015BB4).
- * La busqueda del final del nombre y el relleno de ceros leen la fila por copias propias (`fila_busqueda`, asignada antes del
- * bucle de la busqueda, y `fila_relleno`, asignada dentro de la guardia del relleno): el compilador no las propaga a los
- * bucles y deja un `move` en el preludio de cada uno, como los `move a3,a2` del original (0x80015CE0 y 0x80015D14), con lo
- * que la cadena queda en a0. El desplazamiento de la ranura es `grupo * 120` (120 bytes por indice) en cada uso.
- * Queda el reparto de registros de las variables del bucle exterior: la fila cae en a3 (a2 en el original), las copias de la
- * fila en a2 (a3), la base en t0 (t1) y `grupo` en t1 (t0). Volcado `-dg`: la fila tiene 7 referencias ponderadas sobre 46
- * instrucciones de vida y cada copia 3 sobre 9 y 11 (3 * 1 / 9 frente a 7 * 2 / 46), de modo que el asignador toma una copia
- * antes que la fila; la base (8 sobre 96) se toma antes que `grupo` (7 sobre 100). Esas dos vidas estan duplicadas: el
- * volcado `-df` da 54 y 52 instrucciones y `.lreg` 100 y 96, porque `local-alloc` dobla la vida de un pseudo asignado
- * una sola vez con un valor invariante (`grupo` recibe 0 y la base, un simbolo). Segun la formula, con la mitad de vida
- * `grupo` (7 sobre 50) pasaria delante de la base; no se conoce la forma del fuente que lo producia.
- * La copia de la busqueda va delante de la primera lectura del nombre hasta el combinador (`.combine`) y el primer
- * planificador (`.sched`) la deja detras, con 9 instrucciones de vida; con 10, su prioridad (0,300) quedaria bajo la
- * de la fila (0,304), segun la formula del asignador.
- * Suma de la entrada del directorio: el original suma primero la fila y el desplazamiento del grupo y
- * despues las dos bases (`addu v0,a2,v0` en 0x80015D4C y `addu v1,v0,t1` y `addu v0,v0,t2` tras ella), de modo que
- * la entrada y la palabra de 0x24 se escriben como `base + (fila + grupo * 120)`. El `move a1,v0 ; bnez a1` de la llamada de
- * formateo (el original comprueba una copia del resultado que despues compara con 1) se reproduce guardando el resultado en
- * el contador `i`, que ya vive en a1 en los bucles; la prueba de la mascara de ranuras del final del sondeo pasa por `j`
- * (v1 en el recorrido), con lo que `lw` y `andi` salen en v1 y la constante 0xE en v0. La busqueda del final del nombre es
- * un `while`: el compilador separa la primera prueba como guardia, igual que el original (`beqz` a 0x80015D08 tras la
- * primera lectura, 0x80015CDC, y el `addiu` de `j` ya en el cuerpo).
- *
  * Sondeo por cuadro de la tarjeta de memoria. Primero atiende la orden pendiente del banco de registros (D_8006AA70[0xA]: 1 aceptar,
  * 2 formatear, 3 crear el archivo, 4 grabar con sonido, 5 cargar, 6 grabar) y la limpia; despues sondea con MemCardSync(1) la ultima
  * operacion asincrona de libmcrd (cmds = D_80069360, rslt = D_80069368). Con la tarjeta lista lee el directorio de la ranura 0, cuenta
@@ -508,9 +448,19 @@ s32 func_800151FC(void)
  * las ramas de la orden 6 y se alcanzan con goto desde el sondeo: el original los coloca ahi y el compilador no reordena bloques.
  * El argumento que pasa main se ignora.
  *
- * Reserva de pila: el original reserva 0x40 (`addiu sp` en 0x800156F4) y sin la local el marco es
- * 0x30; la cifra medida sin la local es 727 y con ella 525. La funcion es pendiente: con la local la
- * cifra es menor que sin ella.
+ * Recorrido del directorio: la tabla es `D_800697B0[ranura][entrada]`. El contador es `i` y la ranura, un s16; el optimizador de
+ * bucles reduce la entrada a un registro que avanza 0x28 y deja en el cuerpo las tres cadenas del desplazamiento de la ranura
+ * (0x80015CC0, 0x80015D10 y 0x80015D40). La copia del resultado de MemCardFormat (`move a1,v0 ; bnez a1`) sale de guardarlo en `i`.
+ *
+ * Envoltura del `switch (rslt)`: la `do { } while (0)` no genera codigo; sube un nivel el peso de las referencias. Volcados `-dl` y
+ * `-dg` del recorrido: sin ella el desplazamiento de la ranura de la busqueda (pseudo 382, 2 * 7 / 12 = 1,17) y la copia de la
+ * entrada del relleno (394, 2 * 5 / 11 = 0,91) toman a2 antes que el desplazamiento de la entrada (572, 3 * 13 / 45 = 0,87), que cae
+ * en a3. Con ella el orden es 382 (3 * 10 / 12 = 2,5, a0), 572 (4 * 20 / 45 = 1,78, a2) y las copias 373 (2 * 7 / 8 = 1,75) y 394
+ * (2 * 7 / 11 = 1,27), las dos en a3, como el original. Sin ella la puntuacion es 645. La forma del fuente original que producia este
+ * reparto se desconoce.
+ *
+ * Reserva de pila: el original reserva 0x40 (`addiu sp` en 0x800156F4) y sin la local el marco es 0x38; la cifra medida sin la
+ * local es 451 y con ella 0.
  */
 void SondearTarjeta(void)
 {
@@ -518,11 +468,7 @@ void SondearTarjeta(void)
     s32 cuenta_previa;
     s32 con_parcial;
     s32 completos;
-    EntradaDirectorio* entrada;
     s16* bloques;
-    s32 grupo;
-    s8* directorio;
-    s8* sistema;
     s32* palabras;
     s32 salvado;
     u8 valor_salvado_a6;
@@ -530,9 +476,6 @@ void SondearTarjeta(void)
     s32 tam;
     s32 j;
     s32 i;
-    s32 fila;
-    s32 fila_busqueda;
-    s32 fila_relleno;
     u32 rslt;
     s32 estado;
     s32 cmds;
@@ -540,7 +483,7 @@ void SondearTarjeta(void)
     s32 rc;
     s16 ranura;
     /* Reserva de pila: local sin uso que completa el marco del original. */
-    s32 reserva[4];
+    s32 reserva[2];
 
     ranura = 0;
     if (D_8006AA70[3] == 1) {
@@ -694,102 +637,79 @@ void SondearTarjeta(void)
             break;
         case 2:
             rslt = D_80069368;
-            switch (rslt) {
-            case 0:
-            case 3:
-                D_8006935C = 1;
-                palabras = (s32*)D_800697B0;
-                for (i = 0; i < 0x96U; i++) {
-                    *palabras++ = 0;
-                }
-                MemCardGetDirentry(ranura, D_80069324, &D_800697B0[ranura * 0x258], &D_80069358[ranura], 0, 15);
-                bloques = &D_8006935E[ranura];
-                *bloques = 0;
-                for (i = 0; i < D_80069358[ranura]; i++) {
-                    tam = ((EntradaDirectorio*)((s8*)D_800697B0 + ranura * 0x258))[i].tam;
-                    completos = tam / 0x2000;
-                    cuenta_previa = *bloques;
-                    if ((tam & 0x1FFF) != 0) {
-                        /* El bloque parcial se suma en una temporal antes de los completos: el reparto
-                         * de registros de la suma se acerca al original. */
-                        con_parcial = cuenta_previa + 1;
-                        *bloques = con_parcial + completos;
-                    } else {
-                        *bloques = cuenta_previa + completos;
+            /* Envoltura del reparto de registros: no genera codigo (vease la cabecera de la funcion). */
+            do {
+                switch (rslt) {
+                case 0:
+                case 3:
+                    D_8006935C = 1;
+                    palabras = (s32*)D_800697B0;
+                    for (i = 0; i < 0x96U; i++) {
+                        *palabras++ = 0;
                     }
-                }
-                i = 0;
-                if (i < D_80069358[0]) {
-                    grupo = i;
-                    directorio = D_800697B0;
-                    sistema = D_800697B0 + 0x24;
-                    fila = i;
-                siguiente_entrada:
-                    j = 0;
-                    fila_busqueda = fila;
-                    while (directorio[j + fila_busqueda + grupo * 120] != 0) {
-                        j++;
-                    }
-                    if (j < 0x14) {
-                        fila_relleno = fila;
-                        do {
-                            directorio[j + fila_relleno + grupo * 120] = 0;
-                            j++;
-                        } while (j < 0x14);
-                    }
-                    entrada = (EntradaDirectorio*)(directorio + (fila + grupo * 120));
-                    entrada->attr = 0;
-                    entrada->tam = 0;
-                    entrada->sig = 0;
-                    entrada->cabeza = 0;
-                    *(s32*)(sistema + (fila + grupo * 120)) = 0;
-                    fila += 0x28;
-                    i++;
-                    if (i < D_80069358[0]) {
-                        goto siguiente_entrada;
-                    }
-                }
-                D_8006936C = func_80014AC4(ranura);
-                if (D_8006936C >= 0) {
-                    if (ESTADO_PRINCIPAL->nivel == 0) {
-                        D_80069354 = SumaControl(D_800697B0, D_80069358[ranura] * 0x28);
-                        func_80014C54();
-                    } else {
-                        D_80069350 = SumaControl(D_800697B0, D_80069358[ranura] * 0x28);
-                        if (D_80069350 != D_80069354) {
-                            D_8006935C = 0;
+                    MemCardGetDirentry(ranura, D_80069324, D_800697B0[ranura], &D_80069358[ranura], 0, 15);
+                    bloques = &D_8006935E[ranura];
+                    *bloques = 0;
+                    for (i = 0; i < D_80069358[ranura]; i++) {
+                        tam = ((EntradaDirectorio*)((s8*)D_800697B0 + ranura * 0x258))[i].tam;
+                        completos = tam / 0x2000;
+                        cuenta_previa = *bloques;
+                        if ((tam & 0x1FFF) != 0) {
+                            /* El bloque parcial se suma en una temporal antes de los completos: el reparto
+                             * de registros de la suma se acerca al original. */
+                            con_parcial = cuenta_previa + 1;
+                            *bloques = con_parcial + completos;
+                        } else {
+                            *bloques = cuenta_previa + completos;
                         }
                     }
-                    D_8006AA70[0x1B] = 0xE;
-                    /* Las ranuras con partida se leen en j: la variable vive entre bloques y toma el registro del
-                     * indice del recorrido del directorio, como el original (el resultado temporal tomaba el otro). */
-                    j = D_8006D060.mascara & 0x3F;
-                    if (j != 0) {
-                        goto con_partidas;
+                    for (i = 0; i < D_80069358[0]; i++) {
+                        for (j = 0; D_800697B0[ranura][i].nombre[j] != 0; j++) {
+                        }
+                        for (; j < 0x14; j++) {
+                            D_800697B0[ranura][i].nombre[j] = 0;
+                        }
+                        D_800697B0[ranura][i].attr = 0;
+                        D_800697B0[ranura][i].tam = 0;
+                        D_800697B0[ranura][i].sig = 0;
+                        D_800697B0[ranura][i].cabeza = 0;
+                        *(s32*)D_800697B0[ranura][i].sistema = 0;
                     }
-                    D_8006AA70[0x24] = 2;
-                } else {
-                    D_8006AA70[0x1B] = 2;
-                    D_8006AA70[0x22] = 1;
-                }
-                break;
-            case 4:
-                /* La envoltura sube el peso de la constante 5 para que tome v0 y la direccion de la
-                 * tabla quede en v1, como el original (0x80015E64 a 0x80015E70). */
-                do {
+                    D_8006936C = func_80014AC4(ranura);
+                    if (D_8006936C >= 0) {
+                        if (ESTADO_PRINCIPAL->nivel == 0) {
+                            D_80069354 = SumaControl((s8*)D_800697B0, D_80069358[ranura] * 0x28);
+                            func_80014C54();
+                        } else {
+                            D_80069350 = SumaControl((s8*)D_800697B0, D_80069358[ranura] * 0x28);
+                            if (D_80069350 != D_80069354) {
+                                D_8006935C = 0;
+                            }
+                        }
+                        D_8006AA70[0x1B] = 0xE;
+                        /* Las ranuras con partida se leen en j: la variable vive entre bloques y toma el registro del
+                         * indice del recorrido del directorio, como el original (el resultado temporal tomaba el otro). */
+                        j = D_8006D060.mascara & 0x3F;
+                        if (j != 0) {
+                            goto con_partidas;
+                        }
+                        D_8006AA70[0x24] = 2;
+                    } else {
+                        D_8006AA70[0x1B] = 2;
+                        D_8006AA70[0x22] = 1;
+                    }
+                    break;
+                case 4:
                     D_8006AA70[0x1B] = 5;
-                } while (0);
-                D_8006AA70[0x1D] = 2;
-                break;
-            }
+                    D_8006AA70[0x1D] = 2;
+                    break;
+                }
+            } while (0);
             break;
         }
         break;
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/tarjeta_de_memoria", SondearTarjeta);
-#endif
 
 /*
  * Espera el resultado de la tarjeta: baja la bandera 0x3C($gp) y llama a MemCardSync(1, ...).

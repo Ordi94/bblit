@@ -244,7 +244,7 @@ typedef struct TrabajoRecorrido {
  * GEO_NORMA2_XZ(v, d)    *d = x*x + z*z del vector de medias palabras v (producto por el GTE)
  * GEO_CARGAR_H(p)        t1..t3 = vector de 3 medias palabras con signo en p
  * GEO_SUMAR_H(p)         las 3 medias palabras de p += t1..t3 (tras GEO_CARGAR_H)
- * GEO_RELLENAR_1000(p)   vector de 3 palabras en p = 0x1000 (t1..t3 y t4 quedan con 0x1000)
+ * GEO_RELLENAR_1000(p)   vector de 3 palabras en p = 0x1000 (t1..t3 quedan con 0x1000)
  */
 #define GEO_CARGAR_W(p) \
     __asm__ volatile ("move $8, %0\n\tlw $9, 0($8)\n\tlw $10, 4($8)\n\tlw $11, 8($8)" \
@@ -373,14 +373,20 @@ typedef struct TrabajoRecorrido {
                       : : "r"(p) : "$8", "$12", "$13", "$14", "memory")
 /*
  * GEO_RELLENAR_1000(p): las tres palabras de p = 0x1000 (escala unidad de un vector de tres
- * palabras). El original carga el valor en $12 (addiu $t4, zero, 0x1000), lo copia a t1..t3 y lo
- * almacena con tres sw sobre $t0, y deja esos cuatro temporales con 0x1000 (LogicaZonaEventos,
- * 0x8002BF70..0x8002BF8C).
+ * palabras). Son dos sentencias: la primera deja la direccion en t0 y la segunda recibe la constante
+ * como operando de registro, la copia a t1..t3 y la almacena con tres sw sobre t0. El registro de la
+ * constante lo elige el compilador, como en el original: t7 en func_80026FEC (0x8002ADFC, 0x8002B068
+ * y 0x8002B248) y t4 en LogicaZonaEventos (0x8002BF74); en 0x8002B26C el original lo reutiliza
+ * despues de la macro (`move v0,t7`). La carga de la constante va detras del `move t0`: con los dos
+ * operandos en una sola sentencia sale delante y func_80026FEC da 700. Con el registro escrito por nombre ($12) da 580.
+ * La segunda sentencia lee t0 sin declararlo, el mismo acoplamiento que GEO_SUMAR_W: el compilador
+ * no puede dar $8 a la constante porque la primera lo nombra en su lista de destruidos.
  */
 #define GEO_RELLENAR_1000(p) \
-    __asm__ volatile ("move $8, %0\n\taddiu $12, $0, 0x1000\n\tmove $9, $12\n\tmove $10, $12\n\t" \
-                      "move $11, $12\n\tsw $9, 0($8)\n\tsw $10, 4($8)\n\tsw $11, 8($8)" \
-                      : : "r"(p) : "$8", "$9", "$10", "$11", "$12", "memory")
+    { __asm__ volatile ("move $8, %0" : : "r"(p) : "$8"); \
+    __asm__ volatile ("move $9, %0\n\tmove $10, %0\n\tmove $11, %0\n\t" \
+                      "sw $9, 0($8)\n\tsw $10, 4($8)\n\tsw $11, 8($8)" \
+                      : : "r"(0x1000) : "$9", "$10", "$11", "memory"); }
 /*
  * GEO_DISTANCIA_APROX(p): distancia aproximada al vector de tres palabras de p (d0, d4, d8): el
  * maximo de |x|, |y|, |z| mas un cuarto de cada uno de los otros dos; el resultado, con el bit 0
@@ -409,9 +415,11 @@ typedef struct TrabajoRecorrido {
 /*
  * GEO_DISTANCIA_APROX_A(v, base, off): misma distancia aproximada que GEO_DISTANCIA_APROX sobre el
  * vector de tres palabras de v, pero el resultado (con el bit 0 activo) va a la palabra base + off en
- * lugar de v + 0x44 (func_80026FEC, 0x80028CC8 a 0x80028D54: addiu $5, base, off con la base del
- * scratchpad en un registro guardado). Mismo calculo; el cuerpo difiere de GEO_DISTANCIA_APROX en dos
- * instrucciones: la primera y la tercera bgez no llevan el nop explicito en el hueco de retardo,
+ * lugar de v + 0x44 (func_80026FEC, 0x80028CCC a 0x80028D54). La direccion del resultado es un operando de
+ * salida: el compilador elige su registro y puede darle el mismo que a v, que ya no se usa cuando se
+ * escribe (a1 en los dos calculos del original, 0x80028CCC y 0x80028D4C). Escrito por nombre ($5) y
+ * declarado destruido, el operando v no puede tomar a1 y func_80026FEC da 330. Mismo calculo; el cuerpo difiere de
+ * GEO_DISTANCIA_APROX en dos instrucciones: la primera y la tercera bgez no llevan el nop explicito en el hueco de retardo,
  * porque el original deja alli el sub del valor absoluto. Es posible que la macro original duplique
  * ese nop; no unificar las dos macros sin medir func_80026FEC y func_800353B0.
  *
@@ -427,8 +435,8 @@ typedef struct TrabajoRecorrido {
  * tiene ninguno. Antes de usarla en otra funcion hay que comprobarlo en el ensamblador generado.
  */
 #define GEO_DISTANCIA_APROX_A(v, base, off) \
-    __asm__ volatile (".set push\n\t.set noreorder\n\t.set noat\n\t" \
-                      "addu $4, %0, $0\n\tlw $8, 0($4)\n\tlw $9, 4($4)\n\tlw $10, 8($4)\n\t" \
+    { s32 dir_; __asm__ volatile (".set push\n\t.set noreorder\n\t.set noat\n\t" \
+                      "addu $4, %1, $0\n\tlw $8, 0($4)\n\tlw $9, 4($4)\n\tlw $10, 8($4)\n\t" \
                       "bgez $8, 1f\n\tsub $8, $0, $8\n" \
                       "1:\tbgez $9, 2f\n\tnop\n\tsub $9, $0, $9\n" \
                       "2:\taddu $2, $8, $0\n\tbgez $10, 3f\n\tsub $10, $0, $10\n" \
@@ -437,9 +445,9 @@ typedef struct TrabajoRecorrido {
                       "4:\taddu $7, $10, $0\n\tslt $1, $2, $10\n\tbeqz $1, 5f\n\tnop\n\t" \
                       "addu $7, $2, $0\n\taddu $2, $10, $0\n" \
                       "5:\tsrl $3, $3, 2\n\tsrl $7, $7, 2\n\tadd $2, $2, $3\n\tadd $2, $2, $7\n\t" \
-                      "ori $2, $2, 1\n\taddiu $5, %1, " #off "\n\taddu $4, $5, $0\n\tsw $2, 0($4)\n\t" \
+                      "ori $2, $2, 1\n\taddiu %0, %2, " #off "\n\taddu $4, %0, $0\n\tsw $2, 0($4)\n\t" \
                       ".set pop" \
-                      : : "r"(v), "r"(base) : "$1", "$2", "$3", "$4", "$5", "$8", "$9", "$10", "memory")
+                      : "=r"(dir_) : "r"(v), "r"(base) : "$1", "$2", "$3", "$4", "$8", "$9", "$10", "memory"); }
 
 /* Area de trabajo de func_80018C68: matriz de rotacion inversa del objeto y vectores locales. */
 typedef struct ConsultaMatriz {
